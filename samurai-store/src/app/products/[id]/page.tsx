@@ -4,9 +4,11 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { type ProductData } from '@/types/product';
 import { type ReviewsResponse } from '@/types/review';
-import { isLoggedIn } from '@/lib/auth';
+import { AUTH_TOKEN, isLoggedIn } from '@/lib/auth';
 import CartControls from '@/app/products/[id]/CartControls';
 import ReviewControls from '@/app/products/[id]/ReviewControls';
+import FavoriteControls from '@/app/products/[id]/FavoriteControls';
+import { cookies } from 'next/headers';
 
 type Product = ProductData;
 
@@ -14,6 +16,13 @@ type ProductDetailPageProps = {
     params: Promise<{
       id: string;
     }>
+};
+
+type Favorite = {
+  id: number;
+  product_id: number;
+  user_id: number;
+  created_at: Date;
 };
 
 async function getProduct(id:string): Promise<Product | null> {
@@ -39,6 +48,20 @@ async function getReviews(id:string): Promise<ReviewsResponse | []> {
   return await res.json();
 }
 
+async function getFavorites(id:string): Promise<Favorite[] | []> {
+
+  // クッキーを取得
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_TOKEN)?.value;
+  const headers: HeadersInit = token ? { 'Cookie': `${AUTH_TOKEN}=${token}` } : {};
+  const res = await fetch(`${process.env.BASE_URL}/api/products/${id}/favorites`, {
+    cache: 'no-store',
+    headers: headers,
+  });
+  if (!res.ok) { return [];}
+  return await res.json();
+}
+
 function displayStars(avgRating: number) {
   const rating = Math.round(avgRating);
   const filledStars = '★'.repeat(rating);
@@ -50,9 +73,10 @@ export default async function ProductDetailPage(props: ProductDetailPageProps) {
     const resolvedParams = await props.params;
     const productId = resolvedParams.id;
 
-    const [product, reviewsRespose] = await Promise.all([
+    const [product, reviewsRespose, favoritesResponse] = await Promise.all([
       getProduct(productId),
       getReviews(productId),
+      getFavorites(productId),
     ]);
 
     if(!product) {
@@ -79,7 +103,13 @@ export default async function ProductDetailPage(props: ProductDetailPageProps) {
       ? `/uploads/${product.image_url}`
       : '/images/no-image.jpg';
 
-      const loggedIn = await isLoggedIn();
+     const loggedIn = await isLoggedIn();
+
+     let isFavorite = false;
+     if(favoritesResponse.length > 0) {
+      // お気に入りが存在する場合、isFavoriteをtrueに設定
+      isFavorite = true;
+    }
 
     return (
       <main className="container mx-auto px-4 py-8">
@@ -121,7 +151,7 @@ export default async function ProductDetailPage(props: ProductDetailPageProps) {
               />
             )}
             {loggedIn && (
-              <button className="text-teal-800 hover:underline">&#9825; お気に入り追加</button>
+              <FavoriteControls productId={product.id} message={isFavorite ? " お気に入り解除" : " お気に入り追加"} loggedIn={loggedIn} />
             )}
           </div>
         </div>
