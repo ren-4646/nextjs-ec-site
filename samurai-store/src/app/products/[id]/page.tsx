@@ -18,13 +18,6 @@ type ProductDetailPageProps = {
     }>
 };
 
-type Favorite = {
-  id: number;
-  product_id: number;
-  user_id: number;
-  created_at: Date;
-};
-
 async function getProduct(id:string): Promise<Product | null> {
     try {
       const res = await fetch(`${process.env.BASE_URL}/api/products/${id}`, {
@@ -48,18 +41,19 @@ async function getReviews(id:string): Promise<ReviewsResponse | []> {
   return await res.json();
 }
 
-async function getFavorites(id:string): Promise<Favorite[] | []> {
+async function getFavorites(id:string): Promise<boolean> {
 
   // クッキーを取得
   const cookieStore = await cookies();
   const token = cookieStore.get(AUTH_TOKEN)?.value;
   const headers: HeadersInit = token ? { 'Cookie': `${AUTH_TOKEN}=${token}` } : {};
-  const res = await fetch(`${process.env.BASE_URL}/api/products/${id}/favorites`, {
+  const res = await fetch(`${process.env.BASE_URL}/api/favorites/${id}`, {
     cache: 'no-store',
     headers: headers,
   });
-  if (!res.ok) { return [];}
-  return await res.json();
+  if (!res.ok) return false;
+  const data: { result: boolean } = await res.json();
+  return data.result === true;
 }
 
 function displayStars(avgRating: number) {
@@ -105,12 +99,6 @@ export default async function ProductDetailPage(props: ProductDetailPageProps) {
 
      const loggedIn = await isLoggedIn();
 
-     let isFavorite = false;
-     if(favoritesResponse.length > 0) {
-      // お気に入りが存在する場合、isFavoriteをtrueに設定
-      isFavorite = true;
-    }
-
     return (
       <main className="container mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row gap-8">
@@ -151,7 +139,7 @@ export default async function ProductDetailPage(props: ProductDetailPageProps) {
               />
             )}
             {loggedIn && (
-              <FavoriteControls productId={product.id} message={isFavorite ? " お気に入り解除" : " お気に入り追加"} loggedIn={loggedIn} />
+              <FavoriteControls productId={product.id} initIsFavorite={favoritesResponse} loggedIn={loggedIn} />
             )}
           </div>
         </div>
